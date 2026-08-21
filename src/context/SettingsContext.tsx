@@ -135,8 +135,7 @@ const DEFAULT_SETTINGS: MosqueSettings = {
 
     textColor: "#FFFFFF",
 
-    backgroundColor: "rgba(15, 23, 42, 0.75)",
-
+    backgroundColor: "#0F172A",
     showSource: true,
   },
 };
