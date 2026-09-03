@@ -15,7 +15,9 @@ export interface PrayerTimesWidgetProps {
   onSettings?: () => void;
 }
 
-export default function PrayerTimesWidget({ onSettings }: PrayerTimesWidgetProps) {
+export default function PrayerTimesWidget({
+  onSettings,
+}: PrayerTimesWidgetProps) {
   const { data, isLoading, isError } = usePrayerTimes();
 
   if (isLoading) {
@@ -41,7 +43,17 @@ function CenteredMessage({ text }: { text: string }) {
         direction: "rtl",
       }}
     >
-      <Typography sx={{ fontSize: { xs: 20, md: 30 }, fontWeight: 600 }}>
+      <Typography
+        sx={{
+          fontSize: {
+            xs: 20,
+            md: 32,
+            lg: 36,
+            xl: 42,
+          },
+          fontWeight: 600,
+        }}
+      >
         {text}
       </Typography>
     </Box>
@@ -55,8 +67,10 @@ interface PrayerTimesContentProps {
 
 function PrayerTimesContent({ data, onSettings }: PrayerTimesContentProps) {
   const { settings } = useSettings();
+
   const { now, prayers, nextPrayer } = usePrayerState(data?.timings);
   const { remainingSeconds } = useNextPrayer(data?.timings, now);
+
   const {
     prayerName,
     remainingSeconds: iqamaRemainingSeconds,
@@ -74,9 +88,24 @@ function PrayerTimesContent({ data, onSettings }: PrayerTimesContentProps) {
         height: "100dvh",
         maxHeight: "100dvh",
         boxSizing: "border-box",
-        px: { xs: 2, sm: 3, md: 4, lg: 5, xl: 7 },
-        pt: { xs: 1, md: 1.5, lg: 2, xl: 3 },
-        pb: { xs: 0.75, md: 1.25 },
+        px: {
+          xs: 2,
+          sm: 3,
+          md: 4,
+          lg: 5,
+          xl: 7,
+        },
+        pt: {
+          xs: 1,
+          md: 1.5,
+          lg: 2,
+          xl: 2.5,
+        },
+        pb: {
+          xs: 0.75,
+          md: 1.25,
+          xl: 1.5,
+        },
         display: "flex",
         flexDirection: "column",
         direction: "rtl",
@@ -93,7 +122,12 @@ function PrayerTimesContent({ data, onSettings }: PrayerTimesContentProps) {
           minHeight: 0,
           display: "flex",
           flexDirection: "column",
-          gap: { xs: 1, md: 1.5, lg: 2 },
+          gap: {
+            xs: 1,
+            md: 1.5,
+            lg: 2,
+            xl: 2.5,
+          },
         }}
       >
         {nextPrayer && (
@@ -108,13 +142,39 @@ function PrayerTimesContent({ data, onSettings }: PrayerTimesContentProps) {
             <Box
               sx={{
                 width: "100%",
-                maxWidth: { xs: 980, xl: 1320 },
-                minHeight: { xs: 145, sm: 155, md: 170, lg: 185, xl: 240 },
-                maxHeight: { md: 205, lg: 220, xl: 280 },
-                px: { xs: 2, sm: 3, md: 4, xl: 6 },
-                py: { xs: 1.5, md: 2, xl: 3 },
+                maxWidth: {
+                  xs: 980,
+                  xl: 1400,
+                },
+                minHeight: {
+                  xs: 145,
+                  sm: 160,
+                  md: 180,
+                  lg: 200,
+                  xl: 255,
+                },
+                maxHeight: {
+                  md: 215,
+                  lg: 240,
+                  xl: 295,
+                },
+                px: {
+                  xs: 2,
+                  sm: 3,
+                  md: 4,
+                  xl: 6,
+                },
+                py: {
+                  xs: 1.5,
+                  md: 2,
+                  xl: 2.5,
+                },
                 boxSizing: "border-box",
-                borderRadius: { xs: 3, md: 4, xl: 5 },
+                borderRadius: {
+                  xs: 3,
+                  md: 4,
+                  xl: 5,
+                },
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "center",
@@ -134,47 +194,103 @@ function PrayerTimesContent({ data, onSettings }: PrayerTimesContentProps) {
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: 4,
+                  height: {
+                    xs: 3,
+                    md: 4,
+                    xl: 5,
+                  },
                   background: settings.theme.primary,
                 },
               }}
             >
-              <Typography sx={{ fontSize: { xs: 12, md: 15, lg: 17, xl: 22 }, opacity: 0.7 }}>
-                الصلاة القادمة
-              </Typography>
               <Typography
                 sx={{
-                  fontSize: { xs: 28, sm: 32, md: 40, lg: 46, xl: 60 },
+                  fontSize: {
+                    xs: 12,
+                    md: 16,
+                    lg: 18,
+                    xl: 23,
+                  },
+                  opacity: 0.7,
+                  lineHeight: 1.1,
+                }}
+              >
+                الصلاة القادمة
+              </Typography>
+
+              <Typography
+                sx={{
+                  fontSize: {
+                    xs: 28,
+                    sm: 34,
+                    md: 42,
+                    lg: 50,
+                    xl: 64,
+                  },
                   lineHeight: 1.05,
                   fontWeight: 800,
+                  mt: {
+                    xs: 0.25,
+                    xl: 0.5,
+                  },
                 }}
               >
                 {nextPrayer.name}
               </Typography>
+
               <Typography
                 sx={{
-                  fontSize: { xs: 18, md: 24, lg: 28, xl: 36 },
+                  fontSize: {
+                    xs: 18,
+                    md: 26,
+                    lg: 31,
+                    xl: 40,
+                  },
                   fontWeight: 600,
                   opacity: 0.9,
                   direction: "ltr",
+                  lineHeight: 1.1,
                 }}
               >
                 {formatPrayerTime(nextPrayer.time)}
               </Typography>
+
               <Typography
                 sx={{
-                  fontSize: { xs: 27, sm: 32, md: 40, lg: 46, xl: 60 },
+                  fontSize: {
+                    xs: 27,
+                    sm: 34,
+                    md: 44,
+                    lg: 52,
+                    xl: 68,
+                  },
                   lineHeight: 1,
                   fontWeight: 800,
                   color: settings.theme.primary,
                   direction: "ltr",
                   fontVariantNumeric: "tabular-nums",
                   letterSpacing: ".03em",
+                  mt: {
+                    xs: 0.25,
+                    xl: 0.5,
+                  },
                 }}
               >
                 {formatCountdown(remainingSeconds)}
               </Typography>
-              <Typography sx={{ fontSize: { xs: 9, md: 11, xl: 14 }, opacity: 0.5 }}>
+
+              <Typography
+                sx={{
+                  fontSize: {
+                    xs: 9,
+                    md: 12,
+                    lg: 13,
+                    xl: 15,
+                  },
+                  opacity: 0.5,
+                  mt: 0.25,
+                }}
+              >
                 متبقي على الصلاة
               </Typography>
             </Box>
@@ -187,7 +303,13 @@ function PrayerTimesContent({ data, onSettings }: PrayerTimesContentProps) {
             minHeight: 0,
             display: "grid",
             gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
-            gap: { xs: 0.75, sm: 1, md: 1.5, lg: 2, xl: 3 },
+            gap: {
+              xs: 0.75,
+              sm: 1,
+              md: 1.5,
+              lg: 2,
+              xl: 2.5,
+            },
             alignItems: "stretch",
           }}
         >
@@ -198,6 +320,7 @@ function PrayerTimesContent({ data, onSettings }: PrayerTimesContentProps) {
               | "Asr"
               | "Maghrib"
               | "Isha";
+
             const iqamaMinutes = settings.iqama[prayerKey];
             const iqamaTime = calculateIqamaTime(prayer.time, iqamaMinutes);
 
@@ -214,27 +337,58 @@ function PrayerTimesContent({ data, onSettings }: PrayerTimesContentProps) {
         </Box>
 
         {isIqamaTime && prayerName && (
-          <Box sx={{ flexShrink: 0, display: "flex", justifyContent: "center" }}>
+          <Box
+            sx={{
+              flexShrink: 0,
+              display: "flex",
+              justifyContent: "center",
+            }}
+          >
             <Box
               sx={{
-                px: { xs: 2, md: 3 },
-                py: { xs: 0.5, md: 0.75 },
+                px: {
+                  xs: 2,
+                  md: 3,
+                  xl: 4,
+                },
+                py: {
+                  xs: 0.5,
+                  md: 0.75,
+                  xl: 1,
+                },
                 borderRadius: 3,
                 backgroundColor: "rgba(34,197,94,.12)",
                 border: "1px solid rgba(34,197,94,.35)",
                 textAlign: "center",
               }}
             >
-              <Typography sx={{ fontSize: { xs: 11, md: 14, xl: 18 }, opacity: 0.75 }}>
+              <Typography
+                sx={{
+                  fontSize: {
+                    xs: 11,
+                    md: 15,
+                    lg: 17,
+                    xl: 19,
+                  },
+                  opacity: 0.75,
+                }}
+              >
                 إقامة صلاة {prayerName}
               </Typography>
+
               <Typography
                 sx={{
                   mt: 0.15,
-                  fontSize: { xs: 22, md: 27, xl: 34 },
+                  fontSize: {
+                    xs: 22,
+                    md: 29,
+                    lg: 32,
+                    xl: 36,
+                  },
                   fontWeight: 800,
                   color: settings.theme.primary,
                   direction: "ltr",
+                  fontVariantNumeric: "tabular-nums",
                 }}
               >
                 {formatCountdown(iqamaRemainingSeconds)}
@@ -245,7 +399,17 @@ function PrayerTimesContent({ data, onSettings }: PrayerTimesContentProps) {
       </Box>
 
       {showDhikr && (
-        <Box sx={{ flexShrink: 0, width: "100%", mt: { xs: 0.75, md: 1 } }}>
+        <Box
+          sx={{
+            flexShrink: 0,
+            width: "100%",
+            mt: {
+              xs: 0.75,
+              md: 1,
+              xl: 1.25,
+            },
+          }}
+        >
           <DhikrTicker />
         </Box>
       )}
@@ -259,9 +423,14 @@ function calculateIqamaTime(prayerTime: string, minutes: number): string {
 
   const hours = Number(match[1]);
   const mins = Number(match[2]);
+
   const totalMinutes = hours * 60 + mins + Math.max(0, minutes);
+
   const iqamaHours = Math.floor(totalMinutes / 60) % 24;
+
   const iqamaMinutes = totalMinutes % 60;
 
-  return `${String(iqamaHours).padStart(2, "0")}:${String(iqamaMinutes).padStart(2, "0")}`;
+  return `${String(iqamaHours).padStart(2, "0")}:${String(
+    iqamaMinutes,
+  ).padStart(2, "0")}`;
 }

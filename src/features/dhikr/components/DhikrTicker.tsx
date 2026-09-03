@@ -1,13 +1,9 @@
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useDhikr } from "../../../hooks/useDhikr";
 import { useSettings } from "../../../context/SettingsContext";
 import { usePrayerTimes } from "../../../hooks/usePrayerTimes";
-
-/* =========================================================
-   Types
-========================================================= */
 
 type PrayerName = "Fajr" | "Dhuhr" | "Asr" | "Maghrib" | "Isha";
 
@@ -25,10 +21,6 @@ interface DhikrItemWithCategory {
   category?: DhikrCategory;
   type?: DhikrCategory | "dhikr" | "hadith";
 }
-
-/* =========================================================
-   Helpers
-========================================================= */
 
 function getMinutesFromTime(value?: string): number | null {
   if (!value) return null;
@@ -63,10 +55,7 @@ function getCurrentMinutes(date: Date, timeZone: string): number {
 
     return hour * 60 + minute;
   } catch {
-    const hours = date.getHours();
-    const minutes = date.getMinutes();
-
-    return hours * 60 + minutes;
+    return date.getHours() * 60 + date.getMinutes();
   }
 }
 
@@ -85,15 +74,9 @@ function isWithinRange(
   return current >= start || current < end - 24 * 60;
 }
 
-/* =========================================================
-   Component
-========================================================= */
-
 export default function DhikrTicker() {
   const { settings } = useSettings();
-
   const { currentItem, isLoading } = useDhikr();
-
   const { data: prayerData } = usePrayerTimes();
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -102,26 +85,15 @@ export default function DhikrTicker() {
   const [visible, setVisible] = useState(true);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const [scrollDistance, setScrollDistance] = useState(0);
-
   const [now, setNow] = useState(() => new Date());
-
-  /* =========================================================
-     Clock
-  ========================================================= */
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNow(new Date());
     }, 1000);
 
-    return () => {
-      window.clearInterval(timer);
-    };
+    return () => window.clearInterval(timer);
   }, []);
-
-  /* =========================================================
-     Current schedule
-  ========================================================= */
 
   const activeCategories = useMemo(() => {
     const dhikr = settings.dhikr;
@@ -133,9 +105,7 @@ export default function DhikrTicker() {
     const currentMinutes = getCurrentMinutes(now, settings.location.timezone);
 
     const activeRules = dhikr.schedule.filter((rule) => {
-      if (!rule.enabled) {
-        return false;
-      }
+      if (!rule.enabled) return false;
 
       if (rule.trigger === "always") {
         return true;
@@ -144,27 +114,20 @@ export default function DhikrTicker() {
       if (rule.trigger === "timeRange") {
         const start = getMinutesFromTime(rule.startTime);
 
-        if (start === null) {
-          return false;
-        }
+        if (start === null) return false;
 
         return isWithinRange(currentMinutes, start, rule.durationMinutes);
       }
 
       if (rule.trigger === "afterIqama") {
-        if (!rule.prayer) {
-          return false;
-        }
+        if (!rule.prayer) return false;
 
         const prayerKey = rule.prayer as PrayerName;
-
         const prayerTime = prayerData?.timings?.[prayerKey];
 
         const prayerMinutes = getMinutesFromTime(prayerTime);
 
-        if (prayerMinutes === null) {
-          return false;
-        }
+        if (prayerMinutes === null) return false;
 
         const iqamaMinutes = prayerMinutes + (settings.iqama[prayerKey] ?? 0);
 
@@ -178,10 +141,6 @@ export default function DhikrTicker() {
       return false;
     });
 
-    /*
-     * إذا لم توجد قاعدة نشطة، استخدم الفئات
-     * المحددة في الإعدادات.
-     */
     if (activeRules.length === 0) {
       return dhikr.categories;
     }
@@ -194,10 +153,6 @@ export default function DhikrTicker() {
     settings.iqama,
     settings.location.timezone,
   ]);
-
-  /* =========================================================
-     Current item
-  ========================================================= */
 
   const item = currentItem as DhikrItemWithCategory | null;
 
@@ -214,14 +169,8 @@ export default function DhikrTicker() {
     activeCategories.length === 0 ||
     activeCategories.includes(itemCategory);
 
-  /* =========================================================
-     Fade when item changes
-  ========================================================= */
-
   useEffect(() => {
-    if (!currentItem) {
-      return;
-    }
+    if (!currentItem) return;
 
     setVisible(false);
 
@@ -229,14 +178,8 @@ export default function DhikrTicker() {
       setVisible(true);
     }, 150);
 
-    return () => {
-      window.clearTimeout(timeout);
-    };
+    return () => window.clearTimeout(timeout);
   }, [currentItem?.id]);
-
-  /* =========================================================
-     Measure text
-  ========================================================= */
 
   useEffect(() => {
     const container = containerRef.current;
@@ -247,10 +190,6 @@ export default function DhikrTicker() {
     }
 
     const measure = () => {
-      /*
-       * لا نعتمد على scrollWidth للعنصر نفسه.
-       * نقيس العرض الحقيقي للمحتوى.
-       */
       const containerWidth = container.clientWidth;
       const textWidth = text.scrollWidth;
 
@@ -258,14 +197,10 @@ export default function DhikrTicker() {
 
       setIsOverflowing(overflow);
 
-      if (overflow) {
-        setScrollDistance(Math.max(0, textWidth - containerWidth));
-      } else {
-        setScrollDistance(0);
-      }
+      setScrollDistance(overflow ? Math.max(0, textWidth - containerWidth) : 0);
     };
 
-    const timer = window.setTimeout(measure, 100);
+    const timer = window.setTimeout(measure, 150);
 
     window.addEventListener("resize", measure);
 
@@ -280,7 +215,6 @@ export default function DhikrTicker() {
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("resize", measure);
-
       resizeObserver?.disconnect();
     };
   }, [
@@ -292,23 +226,11 @@ export default function DhikrTicker() {
     settings.dhikr.height,
   ]);
 
-  /* =========================================================
-     Disabled
-  ========================================================= */
-
   if (!settings.dhikr.enabled) {
     return null;
   }
 
-  /* =========================================================
-     Loading / invalid content
-  ========================================================= */
-
-  if (isLoading) {
-    return null;
-  }
-
-  if (!currentItem) {
+  if (isLoading || !currentItem) {
     return null;
   }
 
@@ -316,44 +238,46 @@ export default function DhikrTicker() {
     return null;
   }
 
-  /* =========================================================
-     Animation
-  ========================================================= */
+  /*
+   * سرعة ثابتة تقريباً على شاشة التلفاز.
+   * كلما زاد طول النص زاد وقت الحركة تلقائياً.
+   */
+  const pixelsPerSecond = 55;
 
-  const animationDuration = Math.min(35, Math.max(14, scrollDistance / 45));
+  /*
+   * توقف واضح قبل الحركة وبعدها حتى يستطيع
+   * المصلّي قراءة النص الطويل براحة.
+   */
+  const startPauseSeconds = 2.5;
+  const endPauseSeconds = 2.5;
 
-  /* =========================================================
-     Render
-  ========================================================= */
+  const movementSeconds = isOverflowing ? scrollDistance / pixelsPerSecond : 0;
+
+  const animationDuration =
+    startPauseSeconds + movementSeconds + endPauseSeconds;
 
   return (
     <Box
       sx={{
         position: "fixed",
-
         left: 0,
         right: 0,
         bottom: 0,
-
         width: "100%",
-
         zIndex: 9999,
-
         boxSizing: "border-box",
-
         px: {
           xs: 1,
           sm: 1.5,
           md: 2,
+          xl: 2.5,
         },
-
         pb: {
           xs: 1,
           md: 1.5,
+          xl: 2,
         },
-
         direction: "rtl",
-
         pointerEvents: "none",
       }}
     >
@@ -361,39 +285,30 @@ export default function DhikrTicker() {
         ref={containerRef}
         sx={{
           width: "100%",
-
           height: {
             xs: Math.max(48, settings.dhikr.height * 0.8),
             md: settings.dhikr.height,
+            xl: Math.max(settings.dhikr.height, 72),
           },
-
           boxSizing: "border-box",
-
           px: {
             xs: 2,
             sm: 3,
             md: 4,
+            xl: 5,
           },
-
           borderRadius: {
             xs: 2,
             md: 3,
+            xl: 3.5,
           },
-
           backgroundColor: settings.dhikr.backgroundColor,
-
           display: "flex",
-
           alignItems: "center",
-
           overflow: "hidden",
-
           opacity: visible ? 1 : 0,
-
           transform: visible ? "translateY(0)" : "translateY(6px)",
-
           transition: "opacity 0.35s ease, transform 0.35s ease",
-
           boxShadow: "0 -4px 20px rgba(0,0,0,0.18)",
         }}
       >
@@ -408,30 +323,20 @@ export default function DhikrTicker() {
             ref={textRef}
             sx={{
               display: "inline-flex",
-
               alignItems: "center",
-
               width: "max-content",
-
               minWidth: "100%",
-
               direction: "rtl",
-
               whiteSpace: "nowrap",
-
               fontSize: {
                 xs: Math.max(14, settings.dhikr.fontSize * 0.7),
                 md: settings.dhikr.fontSize,
+                xl: Math.max(settings.dhikr.fontSize, 28),
               },
-
               color: settings.dhikr.textColor,
-
               fontWeight: 500,
-
               lineHeight: 1.2,
-
               justifyContent: isOverflowing ? "flex-start" : "center",
-
               ...(isOverflowing && {
                 animation:
                   "mihrab-dhikr-ticker " +
@@ -443,20 +348,17 @@ export default function DhikrTicker() {
                     transform: "translateX(0)",
                   },
 
-                  "12%": {
+                  [`${(startPauseSeconds / animationDuration) * 100}%`]: {
                     transform: "translateX(0)",
                   },
 
-                  "82%": {
-                    transform: `translateX(${scrollDistance}px)`,
-                  },
-
-                  "94%": {
-                    transform: `translateX(${scrollDistance}px)`,
-                  },
+                  [`${((startPauseSeconds + movementSeconds) / animationDuration) * 100}%`]:
+                    {
+                      transform: `translateX(${scrollDistance}px)`,
+                    },
 
                   "100%": {
-                    transform: "translateX(0)",
+                    transform: `translateX(${scrollDistance}px)`,
                   },
                 },
               }),
@@ -469,11 +371,8 @@ export default function DhikrTicker() {
                 component="span"
                 sx={{
                   mr: 2,
-
                   opacity: 0.65,
-
                   fontSize: "0.75em",
-
                   whiteSpace: "nowrap",
                 }}
               >

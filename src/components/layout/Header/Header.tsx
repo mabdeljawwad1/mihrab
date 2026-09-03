@@ -23,24 +23,11 @@ export default function Header({ date, onSettings }: HeaderProps) {
   const { settings } = useSettings();
 
   const currentTime = useClock();
-
   const { data: weather } = useWeather();
 
-  /*
-   * =====================================================
-   * TIME ZONE
-   * =====================================================
-   *
-   * جميع أوقات العرض تستخدم المنطقة الزمنية
-   * المحددة في Settings.
-   *
-   * الافتراضي:
-   * Asia/Hebron
-   */
   const timeZone = settings.location.timezone;
 
   const time = formatClockTime(currentTime, timeZone);
-
   const clockDate = formatClockDate(currentTime, timeZone);
 
   return (
@@ -54,16 +41,18 @@ export default function Header({ date, onSettings }: HeaderProps) {
         gap: {
           xs: 1.5,
           md: 3,
+          lg: 3.5,
+          xl: 4,
         },
         direction: "rtl",
         mb: {
           xs: 1.5,
           md: 2,
+          lg: 2.25,
+          xl: 2.5,
         },
       }}
     >
-      {/* SETTINGS */}
-
       <IconButton
         onClick={onSettings}
         aria-label="الإعدادات"
@@ -71,22 +60,22 @@ export default function Header({ date, onSettings }: HeaderProps) {
         sx={{
           width: {
             xs: 42,
-            md: 52,
+            md: 54,
+            lg: 58,
+            xl: 64,
           },
           height: {
             xs: 42,
-            md: 52,
+            md: 54,
+            lg: 58,
+            xl: 64,
           },
-
           color: settings.theme.primary,
-
           opacity: 0.8,
-
           "&:hover": {
             opacity: 1,
             backgroundColor: "rgba(255,255,255,0.08)",
           },
-
           "&:focus-visible": {
             outline: `3px solid ${settings.theme.primary}`,
             outlineOffset: 4,
@@ -97,13 +86,13 @@ export default function Header({ date, onSettings }: HeaderProps) {
           sx={{
             fontSize: {
               xs: 26,
-              md: 32,
+              md: 34,
+              lg: 38,
+              xl: 42,
             },
           }}
         />
       </IconButton>
-
-      {/* MOSQUE NAME */}
 
       <Box
         sx={{
@@ -116,15 +105,12 @@ export default function Header({ date, onSettings }: HeaderProps) {
           sx={{
             fontSize: {
               xs: 23,
-              md: 32,
-              lg: 40,
-              xl: 54,
+              md: 34,
+              lg: 44,
+              xl: 60,
             },
-
             fontWeight: 800,
-
             lineHeight: 1.15,
-
             color: settings.theme.text,
           }}
         >
@@ -134,13 +120,12 @@ export default function Header({ date, onSettings }: HeaderProps) {
         <Typography
           sx={{
             mt: 0.25,
-
             fontSize: {
               xs: 13,
-              md: 17,
-              xl: 22,
+              md: 18,
+              lg: 21,
+              xl: 25,
             },
-
             opacity: 0.6,
           }}
         >
@@ -148,56 +133,42 @@ export default function Header({ date, onSettings }: HeaderProps) {
         </Typography>
       </Box>
 
-      {/* DATE */}
-
       <Box
         sx={{
           textAlign: "center",
-
           display: {
             xs: "none",
             sm: "block",
           },
         }}
       >
-        {/* Gregorian Date */}
-
         <Typography
           sx={{
             fontSize: {
               sm: 16,
-              md: 20,
-              lg: 23,
-              xl: 30,
+              md: 21,
+              lg: 25,
+              xl: 34,
             },
-
             fontWeight: 500,
-
             color: settings.theme.text,
-
             whiteSpace: "nowrap",
           }}
         >
           {clockDate}
         </Typography>
 
-        {/* Hijri Date */}
-
         <Typography
           sx={{
             mt: 0.25,
-
             fontSize: {
               sm: 14,
-              md: 17,
-              lg: 20,
-              xl: 26,
+              md: 18,
+              lg: 21,
+              xl: 30,
             },
-
             color: settings.theme.primary,
-
             fontWeight: 600,
-
             whiteSpace: "nowrap",
           }}
         >
@@ -206,8 +177,6 @@ export default function Header({ date, onSettings }: HeaderProps) {
         </Typography>
       </Box>
 
-      {/* WEATHER */}
-
       {weather && (
         <Box
           sx={{
@@ -215,27 +184,21 @@ export default function Header({ date, onSettings }: HeaderProps) {
               xs: "none",
               sm: "flex",
             },
-
             alignItems: "center",
-
             gap: 0.75,
-
             px: {
               sm: 1.5,
               md: 2,
+              xl: 2.5,
             },
-
             py: {
               sm: 0.5,
               md: 0.75,
+              xl: 1,
             },
-
             borderRadius: 3,
-
             backgroundColor: "rgba(255,255,255,0.06)",
-
             border: "1px solid rgba(255,255,255,0.1)",
-
             whiteSpace: "nowrap",
           }}
         >
@@ -245,9 +208,8 @@ export default function Header({ date, onSettings }: HeaderProps) {
                 sm: 22,
                 md: 30,
                 lg: 36,
-                xl: 46,
+                xl: 48,
               },
-
               lineHeight: 1,
             }}
           >
@@ -258,15 +220,12 @@ export default function Header({ date, onSettings }: HeaderProps) {
             sx={{
               fontSize: {
                 sm: 18,
-                md: 24,
-                lg: 28,
-                xl: 36,
+                md: 25,
+                lg: 30,
+                xl: 40,
               },
-
               fontWeight: 700,
-
               color: settings.theme.text,
-
               direction: "ltr",
             }}
           >
@@ -275,17 +234,14 @@ export default function Header({ date, onSettings }: HeaderProps) {
         </Box>
       )}
 
-      {/* CLOCK */}
-
       <Box
         sx={{
           textAlign: "left",
-
           minWidth: {
             xs: 140,
-            md: 220,
-            lg: 280,
-            xl: 360,
+            md: 225,
+            lg: 295,
+            xl: 370,
           },
         }}
       >
@@ -293,22 +249,17 @@ export default function Header({ date, onSettings }: HeaderProps) {
           sx={{
             fontSize: {
               xs: 36,
-              md: 52,
-              lg: 68,
+              md: 54,
+              lg: 70,
               xl: 88,
             },
-
             fontWeight: 800,
-
             lineHeight: 1,
-
             letterSpacing: 1,
-
             direction: "ltr",
-
             color: settings.theme.text,
-
             whiteSpace: "nowrap",
+            fontVariantNumeric: "tabular-nums",
           }}
         >
           {time}

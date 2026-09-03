@@ -442,6 +442,10 @@ export default function SettingsPage({ onBack }: SettingsPageProps) {
       return;
     }
 
+    /*
+     * نضيف الصور واحدة تلو الأخرى.
+     * addImage يقوم بضغط الصورة قبل تخزينها.
+     */
     for (const file of Array.from(files)) {
       if (!file.type.startsWith("image/")) {
         continue;
@@ -450,14 +454,16 @@ export default function SettingsPage({ onBack }: SettingsPageProps) {
       try {
         const image = await addImage(file);
 
-        if (!settings.background.images.some((item) => item.id === image.id)) {
+        const exists = settings.background.images.some(
+          (item) => item.id === image.id,
+        );
+
+        if (!exists) {
           updateSettings({
             background: {
               ...settings.background,
-
               images: [
                 ...settings.background.images,
-
                 {
                   id: image.id,
                   name: image.name,
@@ -471,6 +477,10 @@ export default function SettingsPage({ onBack }: SettingsPageProps) {
       }
     }
 
+    /*
+     * يسمح Android WebView باختيار نفس الصورة
+     * مرة أخرى إذا أراد المستخدم ذلك.
+     */
     event.target.value = "";
   };
 

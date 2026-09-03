@@ -8,8 +8,6 @@ import {
   type ReactNode,
 } from "react";
 
-import defaultBackgroundImage from "../assets/default-background.jpg";
-
 /* =========================================================
    Types
 ========================================================= */
@@ -20,7 +18,6 @@ export interface BackgroundImage {
   url: string;
   enabled: boolean;
   order: number;
-  isDefault?: boolean;
 }
 
 interface StoredBackgroundImage {
@@ -29,47 +26,161 @@ interface StoredBackgroundImage {
   blob: Blob;
   enabled: boolean;
   order: number;
-  isDefault?: boolean;
 }
 
 interface BackgroundImagesContextValue {
   images: BackgroundImage[];
-
   isLoading: boolean;
 
   addImage: (file: File) => Promise<BackgroundImage>;
-
-  replaceDefaultImage: (file: File) => Promise<BackgroundImage>;
-
   removeImage: (id: string) => Promise<void>;
-
   toggleImage: (id: string) => Promise<void>;
 
   moveImageUp: (id: string) => Promise<void>;
-
   moveImageDown: (id: string) => Promise<void>;
 
   clearImages: () => Promise<void>;
 }
 
 /* =========================================================
-   Constants
+   IndexedDB
 ========================================================= */
 
 const DB_NAME = "mihrab-db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = "background-images";
 
-const DEFAULT_IMAGE_ID = "default-background";
-const DEFAULT_IMAGE_NAME = "الخلفية الافتراضية";
+/*
+ * الصور الأصلية القادمة من الهاتف/USB قد تكون ضخمة جداً
+ * بالنسبة إلى Android TV WebView.
+ *
+ * نحولها إلى JPEG بحجم أقصى 1920×1080 قبل التخزين.
+ */
+const MAX_WIDTH = 1920;
+const MAX_HEIGHT = 1080;
+const JPEG_QUALITY = 0.78;
+const MAX_INPUT_SIZE = 30 * 1024 * 1024;
 
-const DEFAULT_HIDDEN_KEY = "mihrab-default-background-hidden";
+/* =========================================================
+   Helpers
+========================================================= */
+
+function createId(): string {
+  try {
+    if (
+      typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+    ) {
+      return crypto.randomUUID();
+    }
+  } catch {
+    // fallback below
+  }
+
+  return `img-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function getSafeImageName(file: File): string {
+  const name = file.name?.trim();
+
+  if (name) {
+    return name;
+  }
+
+  return `background-${Date.now()}.jpg`;
+}
+
+/**
+ * تحويل الصورة إلى Blob صغير ومناسب للتلفاز.
+ *
+ * ملاحظة مهمة:
+ * - لا نستخدم FileReader / Base64.
+ * - التخزين يبقى Blob داخل IndexedDB.
+ * - يتم تحرير موارد الصورة بعد الانتهاء.
+ */
+async function optimizeImage(file: File): Promise<Blob> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("الملف المحدد ليس صورة.");
+  }
+
+  if (file.size > MAX_INPUT_SIZE) {
+    throw new Error("حجم الصورة كبير جداً. اختر صورة بحجم أقل من 30 MB.");
+  }
+
+  const imageUrl = URL.createObjectURL(file);
+
+  try {
+    const image = new Image();
+
+    image.decoding = "async";
+    image.src = imageUrl;
+
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () =>
+        reject(new Error("تعذر قراءة الصورة. استخدم JPG أو PNG أو WebP."));
+      image.onabort = () => reject(new Error("تم إلغاء قراءة الصورة."));
+    });
+
+    const sourceWidth = image.naturalWidth;
+    const sourceHeight = image.naturalHeight;
+
+    if (!sourceWidth || !sourceHeight) {
+      throw new Error("أبعاد الصورة غير صالحة.");
+    }
+
+    const scale = Math.min(
+      1,
+      MAX_WIDTH / sourceWidth,
+      MAX_HEIGHT / sourceHeight,
+    );
+
+    const width = Math.max(1, Math.round(sourceWidth * scale));
+
+    const height = Math.max(1, Math.round(sourceHeight * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    const context = canvas.getContext("2d", {
+      alpha: false,
+    });
+
+    if (!context) {
+      throw new Error("تعذر تجهيز الصورة للتخزين.");
+    }
+
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+
+    context.drawImage(image, 0, 0, width, height);
+
+    const optimizedBlob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", JPEG_QUALITY);
+    });
+
+    if (!optimizedBlob) {
+      throw new Error("تعذر ضغط الصورة.");
+    }
+
+    return optimizedBlob;
+  } finally {
+    URL.revokeObjectURL(imageUrl);
+  }
+}
 
 /* =========================================================
    Open Database
 ========================================================= */
 
 function openDatabase(): Promise<IDBDatabase> {
+  if (typeof indexedDB === "undefined") {
+    return Promise.reject(
+      new Error("IndexedDB غير متوفر في Android WebView على هذا الجهاز."),
+    );
+  }
+
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
@@ -84,11 +195,25 @@ function openDatabase(): Promise<IDBDatabase> {
     };
 
     request.onsuccess = () => {
-      resolve(request.result);
+      const database = request.result;
+
+      database.onversionchange = () => {
+        database.close();
+      };
+
+      resolve(database);
     };
 
     request.onerror = () => {
-      reject(request.error);
+      reject(request.error ?? new Error("تعذر فتح قاعدة بيانات الخلفيات."));
+    };
+
+    request.onblocked = () => {
+      reject(
+        new Error(
+          "قاعدة بيانات الخلفيات قيد الاستخدام. أغلق الصفحة وأعد المحاولة.",
+        ),
+      );
     };
   });
 }
@@ -100,21 +225,29 @@ function openDatabase(): Promise<IDBDatabase> {
 async function getStoredImages(): Promise<StoredBackgroundImage[]> {
   const database = await openDatabase();
 
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, "readonly");
+  try {
+    return await new Promise<StoredBackgroundImage[]>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readonly");
 
-    const store = transaction.objectStore(STORE_NAME);
+      const store = transaction.objectStore(STORE_NAME);
 
-    const request = store.getAll();
+      const request = store.getAll();
 
-    request.onsuccess = () => {
-      resolve(request.result ?? []);
-    };
+      request.onsuccess = () => {
+        const result = (request.result ?? []) as StoredBackgroundImage[];
 
-    request.onerror = () => {
-      reject(request.error);
-    };
-  });
+        result.sort((a, b) => a.order - b.order);
+
+        resolve(result);
+      };
+
+      request.onerror = () => {
+        reject(request.error ?? new Error("تعذر قراءة الخلفيات المحفوظة."));
+      };
+    });
+  } finally {
+    database.close();
+  }
 }
 
 /* =========================================================
@@ -124,21 +257,27 @@ async function getStoredImages(): Promise<StoredBackgroundImage[]> {
 async function saveStoredImage(image: StoredBackgroundImage): Promise<void> {
   const database = await openDatabase();
 
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, "readwrite");
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readwrite");
 
-    const store = transaction.objectStore(STORE_NAME);
+      const store = transaction.objectStore(STORE_NAME);
 
-    const request = store.put(image);
+      const request = store.put(image);
 
-    request.onsuccess = () => {
-      resolve();
-    };
+      request.onsuccess = () => resolve();
 
-    request.onerror = () => {
-      reject(request.error);
-    };
-  });
+      request.onerror = () => {
+        reject(request.error ?? new Error("تعذر حفظ صورة الخلفية."));
+      };
+
+      transaction.onerror = () => {
+        reject(transaction.error ?? new Error("فشل حفظ صورة الخلفية."));
+      };
+    });
+  } finally {
+    database.close();
+  }
 }
 
 /* =========================================================
@@ -148,21 +287,23 @@ async function saveStoredImage(image: StoredBackgroundImage): Promise<void> {
 async function deleteStoredImage(id: string): Promise<void> {
   const database = await openDatabase();
 
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, "readwrite");
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readwrite");
 
-    const store = transaction.objectStore(STORE_NAME);
+      const store = transaction.objectStore(STORE_NAME);
 
-    const request = store.delete(id);
+      const request = store.delete(id);
 
-    request.onsuccess = () => {
-      resolve();
-    };
+      request.onsuccess = () => resolve();
 
-    request.onerror = () => {
-      reject(request.error);
-    };
-  });
+      request.onerror = () => {
+        reject(request.error ?? new Error("تعذر حذف صورة الخلفية."));
+      };
+    });
+  } finally {
+    database.close();
+  }
 }
 
 /* =========================================================
@@ -172,36 +313,22 @@ async function deleteStoredImage(id: string): Promise<void> {
 async function clearStoredImages(): Promise<void> {
   const database = await openDatabase();
 
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, "readwrite");
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readwrite");
 
-    const store = transaction.objectStore(STORE_NAME);
+      const store = transaction.objectStore(STORE_NAME);
 
-    const request = store.clear();
+      const request = store.clear();
 
-    request.onsuccess = () => {
-      resolve();
-    };
+      request.onsuccess = () => resolve();
 
-    request.onerror = () => {
-      reject(request.error);
-    };
-  });
-}
-
-/* =========================================================
-   Default Background Visibility
-========================================================= */
-
-function isDefaultBackgroundHidden(): boolean {
-  return localStorage.getItem(DEFAULT_HIDDEN_KEY) === "true";
-}
-
-function setDefaultBackgroundHidden(hidden: boolean): void {
-  if (hidden) {
-    localStorage.setItem(DEFAULT_HIDDEN_KEY, "true");
-  } else {
-    localStorage.removeItem(DEFAULT_HIDDEN_KEY);
+      request.onerror = () => {
+        reject(request.error ?? new Error("تعذر مسح الخلفيات."));
+      };
+    });
+  } finally {
+    database.close();
   }
 }
 
@@ -226,23 +353,31 @@ export function BackgroundImagesProvider({
 
   const [isLoading, setIsLoading] = useState(true);
 
-  /* =======================================================
-     Create URLs
-  ======================================================= */
+  /*
+   * يحتفظ التطبيق بعناوين Object URL الحالية فقط.
+   * هذا يمنع تراكم العناوين القديمة في الذاكرة.
+   */
+  const revokeImageUrls = useCallback((items: BackgroundImage[]) => {
+    items.forEach((image) => {
+      try {
+        URL.revokeObjectURL(image.url);
+      } catch {
+        // ignore invalid/revoked URLs
+      }
+    });
+  }, []);
 
   const createImageUrls = useCallback(
-    (storedImages: StoredBackgroundImage[]) => {
-      return storedImages
+    (storedImages: StoredBackgroundImage[]): BackgroundImage[] =>
+      [...storedImages]
         .sort((a, b) => a.order - b.order)
         .map((image) => ({
           id: image.id,
           name: image.name,
           url: URL.createObjectURL(image.blob),
-          enabled: image.enabled,
+          enabled: Boolean(image.enabled),
           order: image.order,
-          isDefault: image.isDefault,
-        }));
-    },
+        })),
     [],
   );
 
@@ -256,58 +391,23 @@ export function BackgroundImagesProvider({
 
       const storedImages = await getStoredImages();
 
-      const customDefault = storedImages.find(
-        (image) => image.id === DEFAULT_IMAGE_ID,
-      );
+      const loadedImages = createImageUrls(storedImages);
 
-      const normalImages = storedImages.filter(
-        (image) => image.id !== DEFAULT_IMAGE_ID,
-      );
-
-      const loadedImages = createImageUrls(normalImages);
-
-      const defaultHidden = isDefaultBackgroundHidden();
-
-      const defaultImage: BackgroundImage | null = defaultHidden
-        ? null
-        : customDefault
-          ? {
-              id: customDefault.id,
-              name: customDefault.name,
-              url: URL.createObjectURL(customDefault.blob),
-              enabled: customDefault.enabled,
-              order: 0,
-              isDefault: true,
-            }
-          : {
-              id: DEFAULT_IMAGE_ID,
-              name: DEFAULT_IMAGE_NAME,
-              url: defaultBackgroundImage,
-              enabled: true,
-              order: 0,
-              isDefault: true,
-            };
-
-      const finalImages = defaultImage
-        ? [
-            defaultImage,
-            ...loadedImages.map((image, index) => ({
-              ...image,
-              order: index + 1,
-            })),
-          ]
-        : loadedImages.map((image, index) => ({
-            ...image,
-            order: index,
-          }));
-
-      setImages(finalImages);
+      setImages((previousImages) => {
+        revokeImageUrls(previousImages);
+        return loadedImages;
+      });
     } catch (error) {
       console.error("Failed to load background images:", error);
+
+      setImages((previousImages) => {
+        revokeImageUrls(previousImages);
+        return [];
+      });
     } finally {
       setIsLoading(false);
     }
-  }, [createImageUrls]);
+  }, [createImageUrls, revokeImageUrls]);
 
   /* =======================================================
      Initial Load
@@ -318,208 +418,129 @@ export function BackgroundImagesProvider({
 
     return () => {
       setImages((currentImages) => {
-        currentImages.forEach((image) => {
-          if (image.url.startsWith("blob:")) {
-            URL.revokeObjectURL(image.url);
-          }
-        });
-
-        return currentImages;
+        revokeImageUrls(currentImages);
+        return [];
       });
     };
-  }, [loadImages]);
+  }, [loadImages, revokeImageUrls]);
 
   /* =======================================================
      Add Image
   ======================================================= */
 
-  const addImage = useCallback(
-    async (file: File): Promise<BackgroundImage> => {
-      if (!file.type.startsWith("image/")) {
-        throw new Error("الملف المحدد ليس صورة.");
-      }
+  const addImage = useCallback(async (file: File): Promise<BackgroundImage> => {
+    /*
+     * الضغط يحدث قبل IndexedDB.
+     * لذلك لا يتم تخزين صورة 4K/8K الأصلية.
+     */
+    const optimizedBlob = await optimizeImage(file);
 
-      const currentImages = await getStoredImages();
+    const currentImages = await getStoredImages();
 
-      const normalImages = currentImages.filter(
-        (image) => image.id !== DEFAULT_IMAGE_ID,
-      );
+    const id = createId();
 
-      const newImage: StoredBackgroundImage = {
-        id: crypto.randomUUID(),
-        name: file.name,
-        blob: file,
-        enabled: true,
-        order: normalImages.length + 1,
-        isDefault: false,
-      };
+    const newStoredImage: StoredBackgroundImage = {
+      id,
+      name: getSafeImageName(file),
+      blob: optimizedBlob,
+      enabled: true,
+      order: currentImages.length,
+    };
 
-      await saveStoredImage(newImage);
+    await saveStoredImage(newStoredImage);
 
-      const image: BackgroundImage = {
-        id: newImage.id,
-        name: newImage.name,
-        url: URL.createObjectURL(newImage.blob),
-        enabled: newImage.enabled,
-        order: newImage.order,
-        isDefault: false,
-      };
+    /*
+     * إنشاء URL للصورة الجديدة مباشرة
+     * أفضل من إعادة إنشاء كل الصور.
+     */
+    const newImage: BackgroundImage = {
+      id: newStoredImage.id,
+      name: newStoredImage.name,
+      url: URL.createObjectURL(newStoredImage.blob),
+      enabled: true,
+      order: newStoredImage.order,
+    };
 
-      await loadImages();
+    setImages((previousImages) => [...previousImages, newImage]);
 
-      return image;
-    },
-    [loadImages],
-  );
-
-  /* =======================================================
-     Replace Default Image
-  ======================================================= */
-
-  const replaceDefaultImage = useCallback(
-    async (file: File): Promise<BackgroundImage> => {
-      if (!file.type.startsWith("image/")) {
-        throw new Error("الملف المحدد ليس صورة.");
-      }
-
-      const currentImages = await getStoredImages();
-
-      const normalImages = currentImages.filter(
-        (image) => image.id !== DEFAULT_IMAGE_ID,
-      );
-
-      const defaultImage: StoredBackgroundImage = {
-        id: DEFAULT_IMAGE_ID,
-        name: file.name,
-        blob: file,
-        enabled: true,
-        order: 0,
-        isDefault: true,
-      };
-
-      await saveStoredImage(defaultImage);
-
-      setDefaultBackgroundHidden(false);
-
-      const image: BackgroundImage = {
-        id: DEFAULT_IMAGE_ID,
-        name: file.name,
-        url: URL.createObjectURL(file),
-        enabled: true,
-        order: 0,
-        isDefault: true,
-      };
-
-      for (const existingImage of normalImages) {
-        if (existingImage.order < 0) {
-          existingImage.order = 0;
-          await saveStoredImage(existingImage);
-        }
-      }
-
-      await loadImages();
-
-      return image;
-    },
-    [loadImages],
-  );
+    return newImage;
+  }, []);
 
   /* =======================================================
      Remove Image
   ======================================================= */
 
-  const removeImage = useCallback(
-    async (id: string) => {
-      const image = images.find((item) => item.id === id);
+  const removeImage = useCallback(async (id: string) => {
+    await deleteStoredImage(id);
 
-      if (image && image.url.startsWith("blob:")) {
-        URL.revokeObjectURL(image.url);
+    setImages((previousImages) => {
+      const removed = previousImages.find((image) => image.id === id);
+
+      if (removed) {
+        try {
+          URL.revokeObjectURL(removed.url);
+        } catch {
+          // ignore
+        }
       }
 
-      /* ===============================================
-         Remove Default Background
-      =============================================== */
-
-      if (id === DEFAULT_IMAGE_ID) {
-        await deleteStoredImage(DEFAULT_IMAGE_ID);
-
-        setDefaultBackgroundHidden(true);
-
-        await loadImages();
-
-        return;
-      }
-
-      /* ===============================================
-         Remove Normal Image
-      =============================================== */
-
-      await deleteStoredImage(id);
-
-      const remaining = (await getStoredImages())
-        .filter((item) => item.id !== DEFAULT_IMAGE_ID)
-        .sort((a, b) => a.order - b.order)
-        .map((item, index) => ({
-          ...item,
-          order: index + 1,
+      return previousImages
+        .filter((image) => image.id !== id)
+        .map((image, index) => ({
+          ...image,
+          order: index,
         }));
+    });
 
-      const customDefault = (await getStoredImages()).find(
-        (item) => item.id === DEFAULT_IMAGE_ID,
-      );
+    /*
+     * تحديث order في IndexedDB بدون مسح وإعادة
+     * إنشاء قاعدة البيانات كاملة.
+     */
+    const remaining = await getStoredImages();
 
-      await clearStoredImages();
+    for (let index = 0; index < remaining.length; index += 1) {
+      const item = remaining[index];
 
-      if (customDefault) {
+      if (item.order !== index) {
         await saveStoredImage({
-          ...customDefault,
-          order: 0,
+          ...item,
+          order: index,
         });
       }
-
-      for (const item of remaining) {
-        await saveStoredImage(item);
-      }
-
-      await loadImages();
-    },
-    [images, loadImages],
-  );
+    }
+  }, []);
 
   /* =======================================================
      Toggle Image
   ======================================================= */
 
-  const toggleImage = useCallback(
-    async (id: string) => {
-      const storedImages = await getStoredImages();
+  const toggleImage = useCallback(async (id: string) => {
+    const storedImages = await getStoredImages();
 
-      const image = storedImages.find((item) => item.id === id);
+    const image = storedImages.find((item) => item.id === id);
 
-      /* ===============================================
-         Default bundled image
-      =============================================== */
+    if (!image) {
+      return;
+    }
 
-      if (!image && id === DEFAULT_IMAGE_ID) {
-        setDefaultBackgroundHidden(false);
+    const updated = {
+      ...image,
+      enabled: !image.enabled,
+    };
 
-        await loadImages();
+    await saveStoredImage(updated);
 
-        return;
-      }
-
-      if (!image) {
-        return;
-      }
-
-      image.enabled = !image.enabled;
-
-      await saveStoredImage(image);
-
-      await loadImages();
-    },
-    [loadImages],
-  );
+    setImages((previousImages) =>
+      previousImages.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              enabled: updated.enabled,
+            }
+          : item,
+      ),
+    );
+  }, []);
 
   /* =======================================================
      Move Image
@@ -527,18 +548,7 @@ export function BackgroundImagesProvider({
 
   const moveImage = useCallback(
     async (id: string, direction: "up" | "down") => {
-      /*
-       * لا نسمح بنقل الخلفية الافتراضية.
-       * يجب أن تبقى دائماً في البداية.
-       */
-
-      if (id === DEFAULT_IMAGE_ID) {
-        return;
-      }
-
-      const storedImages = (await getStoredImages())
-        .filter((image) => image.id !== DEFAULT_IMAGE_ID)
-        .sort((a, b) => a.order - b.order);
+      const storedImages = await getStoredImages();
 
       const index = storedImages.findIndex((image) => image.id === id);
 
@@ -557,36 +567,36 @@ export function BackgroundImagesProvider({
         storedImages[index],
       ];
 
-      const reordered = storedImages.map((image, index) => ({
+      const reordered = storedImages.map((image, newIndex) => ({
         ...image,
-        order: index + 1,
+        order: newIndex,
       }));
 
-      const defaultImage = (await getStoredImages()).find(
-        (image) => image.id === DEFAULT_IMAGE_ID,
-      );
-
-      await clearStoredImages();
-
-      if (defaultImage) {
-        await saveStoredImage({
-          ...defaultImage,
-          order: 0,
-        });
-      }
-
+      /*
+       * تحديث العناصر فقط بدلاً من clear()
+       * ثم إعادة كتابة Blob لكل الصور.
+       */
       for (const image of reordered) {
         await saveStoredImage(image);
       }
 
-      await loadImages();
-    },
-    [loadImages],
-  );
+      setImages((previousImages) =>
+        previousImages
+          .map((image) => {
+            const updated = reordered.find((item) => item.id === image.id);
 
-  /* =======================================================
-     Move Up
-  ======================================================= */
+            return updated
+              ? {
+                  ...image,
+                  order: updated.order,
+                }
+              : image;
+          })
+          .sort((a, b) => a.order - b.order),
+      );
+    },
+    [],
+  );
 
   const moveImageUp = useCallback(
     async (id: string) => {
@@ -594,10 +604,6 @@ export function BackgroundImagesProvider({
     },
     [moveImage],
   );
-
-  /* =======================================================
-     Move Down
-  ======================================================= */
 
   const moveImageDown = useCallback(
     async (id: string) => {
@@ -611,21 +617,13 @@ export function BackgroundImagesProvider({
   ======================================================= */
 
   const clearImages = useCallback(async () => {
-    images.forEach((image) => {
-      if (image.url.startsWith("blob:")) {
-        URL.revokeObjectURL(image.url);
-      }
-    });
-
     await clearStoredImages();
 
-    /*
-     * Clear All لا يعيد إظهار الخلفية الافتراضية
-     * إذا كان المستخدم حذفها سابقاً.
-     */
-
-    await loadImages();
-  }, [images, loadImages]);
+    setImages((previousImages) => {
+      revokeImageUrls(previousImages);
+      return [];
+    });
+  }, [revokeImageUrls]);
 
   /* =======================================================
      Context Value
@@ -637,8 +635,6 @@ export function BackgroundImagesProvider({
       isLoading,
 
       addImage,
-      replaceDefaultImage,
-
       removeImage,
       toggleImage,
 
@@ -651,7 +647,6 @@ export function BackgroundImagesProvider({
       images,
       isLoading,
       addImage,
-      replaceDefaultImage,
       removeImage,
       toggleImage,
       moveImageUp,
